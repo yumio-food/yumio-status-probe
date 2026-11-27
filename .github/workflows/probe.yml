@@ -1,0 +1,41 @@
+name: External probe
+
+# Every 10 minutes (GitHub may delay scheduled runs by a few minutes): check every public Yumio host from outside the
+# VPS and publish external.json + a fallback status page to GitHub Pages. Public repo → Actions minutes are free.
+# Note: GitHub pauses scheduled workflows of a public repo after 60 days without commits - re-enable in the Actions tab
+# (or push any commit).
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: probe
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Previous result
+        run: curl -fsS --retry 2 -o prev.json "https://yumio-food.github.io/yumio-status-probe/external.json?t=$(date +%s)" || echo '{}' > prev.json
+      - name: Test
+        run: python3 -m unittest test_probe
+      - name: Probe
+        run: python3 probe.py --prev prev.json --out site/external.json
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v5

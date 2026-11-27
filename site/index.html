@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Yumio - status z zewnątrz / external status</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #FBF7F0; color: #2A2320; margin: 0; padding: 2rem 1.25rem; }
+  main { max-width: 760px; margin: 0 auto; }
+  h1 { font-family: Georgia, serif; font-weight: 500; margin: 0 0 .25rem; }
+  .muted { color: #7A6448; font-size: .9rem; }
+  .banner { padding: 1rem 1.25rem; border-radius: 1rem; margin: 1.5rem 0; font-weight: 600; }
+  .ok { background: #E9F2DE; color: #3F6B2A; } .bad { background: #F7E3EA; color: #8E3E20; } .warn { background: #FDF2D9; color: #8A6516; }
+  table { width: 100%; border-collapse: collapse; background: #FFFDF9; border-radius: 1rem; overflow: hidden; }
+  td, th { padding: .55rem .9rem; border-bottom: 1px solid #EFE5D6; text-align: left; font-size: .95rem; }
+  .dot { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; margin-right: .4rem; }
+  .up { background: #7FB069; } .slow { background: #D9A22B; } .down { background: #A94F2A; }
+  a { color: #8E3E20; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Yumio - status z zewnątrz</h1>
+  <p class="muted">External status of the Yumio network, checked every ~10 minutes from GitHub's servers (outside our VPS).
+    Full page: <a href="https://status.yumio.food">status.yumio.food</a> · data: <a href="external.json">external.json</a></p>
+  <div id="banner" class="banner warn">Ładowanie… / Loading…</div>
+  <table><thead><tr><th>Usługa / Service</th><th>Stan / State</th><th>ms</th><th>90 dni / days</th></tr></thead><tbody id="rows"></tbody></table>
+</main>
+<script>
+  // Plain page with no dependencies, so it works even when the whole VPS (and status.yumio.food) is down.
+  fetch('external.json?t=' + Date.now()).then((r) => r.json()).then((d) => {
+    const entries = Object.entries(d.targets);
+    const services = entries.filter(([, t]) => t.kind === 'service');
+    const down = services.filter(([, t]) => t.last && t.last.state === 'down');
+    const pagesDown = entries.filter(([, t]) => t.kind !== 'service' && t.last && t.last.state === 'down');
+    const age = (Date.now() - Date.parse(d.generatedAt)) / 60000;
+    const b = document.getElementById('banner');
+    if (age > 45) { b.className = 'banner warn'; b.textContent = 'Brak świeżego pomiaru (' + Math.round(age) + ' min) / No fresh check'; }
+    else if (down.length === services.length && services.length) { b.className = 'banner bad'; b.textContent = 'Awaria - nic nie odpowiada / Major outage'; }
+    else if (down.length || pagesDown.length) { b.className = 'banner warn'; b.textContent = 'Część usług nie działa / Some services are down: ' + [...down, ...pagesDown].map(([k]) => k).join(', '); }
+    else { b.className = 'banner ok'; b.textContent = 'Wszystko działa / All systems operational'; }
+    document.getElementById('rows').innerHTML = services.map(([k, t]) => {
+      const checks = t.days.reduce((a, x) => a + x[1], 0), up = t.days.reduce((a, x) => a + x[2], 0);
+      const uptime = checks ? (Math.floor(up / checks * 10000) / 100) + '%' : '–';
+      const s = t.last ? t.last.state : 'down';
+      return '<tr><td><a href="' + t.url + '">' + k + '</a></td><td><span class="dot ' + s + '"></span>' + s + '</td><td>' + (t.last ? t.last.ms : '–') + '</td><td>' + uptime + '</td></tr>';
+    }).join('') + '<tr><td colspan="4" class="muted">+ ' + (entries.length - services.length) + ' stron aplikacji w przygotowaniu / app info pages, niedziałające / down: ' + (pagesDown.map(([k]) => k).join(', ') || '0') + '</td></tr>';
+  }).catch(() => { const b = document.getElementById('banner'); b.className = 'banner warn'; b.textContent = 'Nie udało się pobrać danych / Could not load data'; });
+</script>
+</body>
+</html>
